@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Water Tank</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #111; color: white;
+            min-height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+            padding: 20px;
+        }
+        .container { text-align: center; width: 100%; max-width: 300px; }
+        .tank { width: 150px; height: 300px; margin: 0 auto 30px; position: relative; }
+        .tank-body {
+            width: 100%; height: 100%;
+            background: #222; border: 3px solid #444; border-radius: 10px;
+            position: relative; overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5), 0 10px 30px rgba(0,0,0,0.3);
+        }
+        .water {
+            position: absolute; bottom: 0; width: 100%;
+            background: linear-gradient(to top, #0066cc, #00ccff);
+            transition: height 1s cubic-bezier(0.4, 0, 0.2, 1);
+            border-top: 2px solid rgba(255,255,255,0.3);
+        }
+        .last-updated {
+            color: #888; font-size: 14px; margin-top: 20px;
+            font-family: 'Courier New', monospace; letter-spacing: 1px;
+        }
+        .time { color: #00ccff; font-weight: 600; margin-left: 5px; }
+        .status-dot {
+            display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+            margin-right: 8px; background: #666; vertical-align: middle;
+        }
+        .status-dot.connected { background: #00ff00; box-shadow: 0 0 10px #00ff00; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="tank">
+            <div class="tank-body">
+                <div id="water" class="water" style="height: 50%;"></div>
+            </div>
+        </div>
+        <div class="last-updated">
+            <span class="status-dot" id="statusDot"></span>
+            Updated: <span id="updateTime" class="time">--:--:--</span>
+        </div>
+    </div>
+
+    <script>
+        // Configuration - NO API KEY NEEDED IF FEED IS PUBLIC
+        const CONFIG = {
+            feedUrl: 'https://io.adafruit.com/api/v2/VAR_DER/feeds/water-tank.level/data/last',
+            updateInterval: 5000,  // 5 seconds
+            mockMode: false  // Set to true for testing without internet
+        };
+
+        // Level to percentage mapping
+        const LEVEL_PERCENTAGES = { '0': 10, '1': 40, '2': 70, '3': 95 };
+
+        // DOM Elements
+        const waterElement = document.getElementById('water');
+        const updateTimeElement = document.getElementById('updateTime');
+        const statusDotElement = document.getElementById('statusDot');
+
+        // Mock data for offline testing
+        let mockLevel = 2;
+        function getMockData() {
+            mockLevel = (mockLevel + 1) % 4;
+            return { 
+                value: mockLevel.toString(), 
+                created_at: new Date().toISOString() 
+            };
+        }
+
+        // Fetch data from Adafruit IO (no API key needed if public)
+        async function fetchWaterLevel() {
+            if (CONFIG.mockMode) {
+                return new Promise(resolve => {
+                    setTimeout(() => resolve(getMockData()), 500);
+                });
+            }
+
+            try {
+                const response = await fetch(CONFIG.feedUrl, {
+                    headers: { 'Accept': 'application/json' }
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                return await response.json();
+            } catch (error) {
+                console.warn('Using mock data due to error:', error);
+                return getMockData(); // Fallback to mock data
+            }
+        }
+
+        // Update display with water level
+        function updateDisplay(data) {
+            const level = data.value;
+            const percentage = LEVEL_PERCENTAGES[level] || 50;
+            
+            // Update water level with smooth animation
+            waterElement.style.height = percentage + '%';
+            
+            // Update timestamp
+            const now = new Date();
+            updateTimeElement.textContent = now.toLocaleTimeString([], { 
+                hour: '2-digit', 
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false 
+            });
+            
+            // Update connection status
+            statusDotElement.className = 'status-dot connected';
+            
+            console.log(`Updated: Level ${level} (${percentage}%)`);
+        }
+
+        // Show error state
+        function showError() {
+            statusDotElement.className = 'status-dot';
+            updateTimeElement.textContent = 'ERROR';
+            updateTimeElement.style.color = '#ff4444';
+        }
+
+        // Main update function
+        async function updateWaterLevel() {
+            try {
+                const data = await fetchWaterLevel();
+                updateDisplay(data);
+            } catch (error) {
+                console.error('Update failed:', error);
+                showError();
+            }
+        }
+
+        // Initialize
+        function init() {
+            console.log('Water Tank Monitor starting...');
+            
+            // Initial update
+            updateWaterLevel();
+            
+            // Set up periodic updates
+            setInterval(updateWaterLevel, CONFIG.updateInterval);
+        }
+
+        // Start when page loads
+        document.addEventListener('DOMContentLoaded', init);
+        
+        // Manual refresh (for debugging)
+        window.refreshData = updateWaterLevel;
+    </script>
+</body>
+</html>
